@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>⏱ Countdown & Alarm Clock</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+
+<body>
+  <div class="wrap">
+    <section class="card">
+      <h1>⏱ Countdown Timer</h1>
+      <div class="form-row">
+        <label>Minutes</label>
+        <input id="minutes" type="number" min="0" value="0">
+      </div>
+      <div class="form-row">
+        <label>Seconds</label>
+        <input id="seconds" type="number" min="0" max="59" value="30">
+      </div>
+      <div class="timer-display" id="countdownDisplay">00:30</div>
+      <div class="controls">
+        <button id="startBtn">Start</button>
+        <button id="pauseBtn" class="ghost">Pause</button>
+        <button id="resetBtn" class="ghost">Reset</button>
+        <button id="add30" class="small ghost">+30s</button>
+        <button id="sub30" class="small ghost">-30s</button>
+      </div>
+      <p class="muted">⏰ The alarm will ring when time is up. You can stop it manually.</p>
+    </section>
+
+    <section class="card">
+      <h1>🕰 Alarm Clock</h1>
+      <div class="form-row">
+        <label>Set alarm time (24-hour)</label>
+        <input id="alarmTime" type="time">
+      </div>
+      <div class="form-row">
+        <label>Repeat</label>
+        <select id="alarmRepeat">
+          <option value="once">Once</option>
+          <option value="daily">Daily</option>
+        </select>
+      </div>
+      <div class="center">
+        <div style="text-align:center">
+          <div class="muted">Alarm status</div>
+          <div id="alarmStatus" style="font-weight:700;margin-top:6px">Inactive</div>
+        </div>
+      </div>
+      <div class="controls" style="margin-top:12px">
+        <button id="setAlarmBtn">Set Alarm</button>
+        <button id="clearAlarmBtn" class="ghost">Clear Alarm</button>
+        <button id="stopAlarmBtn" class="ghost">Stop Playing</button>
+      </div>
+      <p class="muted">🔔 If sound is blocked, click anywhere to enable audio.</p>
+    </section>
+
+    <footer>⚙️ Built with ❤️ using HTML, CSS & JavaScript — WebAudio alarm included.</footer>
+  </div>
+
+  <script>
+    // Countdown Timer
+    const minutesInput = document.getElementById('minutes');
+    const secondsInput = document.getElementById('seconds');
+    const display = document.getElementById('countdownDisplay');
+    const startBtn = document.getElementById('startBtn');
+    const pauseBtn = document.getElementById('pauseBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const add30 = document.getElementById('add30');
+    const sub30 = document.getElementById('sub30');
+
+    let countdown = 0;
+    let remaining = 0;
+    let timerInterval = null;
+
+    function updateDisplay(secs) {
+      const m = Math.floor(secs / 60).toString().padStart(2, '0');
+      const s = Math.floor(secs % 60).toString().padStart(2, '0');
+      display.textContent = `${m}:${s}`;
+    }
+
+    function readInputsToSeconds() {
+      const m = Math.max(0, parseInt(minutesInput.value || 0));
+      let s = Math.max(0, parseInt(secondsInput.value || 0));
+      if (s > 59) s = 59;
+      return m * 60 + s;
+    }
+
+    function startCountdown() {
+      if (timerInterval) return;
+      if (remaining <= 0) {
+        countdown = readInputsToSeconds();
+        remaining = countdown;
+      }
+      if (remaining <= 0) return;
+      timerInterval = setInterval(() => {
+        remaining -= 1;
+        updateDisplay(remaining);
+        if (remaining <= 0) {
+          clearInterval(timerInterval);
+          timerInterval = null;
+          playAlarm();
+        }
+      }, 1000);
+    }
+
+    function pauseCountdown() {
+      if (timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+      }
+    }
+
+    function resetCountdown() {
+      if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+      countdown = readInputsToSeconds();
+      remaining = countdown;
+      updateDisplay(remaining);
+    }
+
+    add30.addEventListener('click', () => { remaining = Math.max(0, (remaining || readInputsToSeconds()) + 30); updateDisplay(remaining); });
+    sub30.addEventListener('click', () => { remaining = Math.max(0, (remaining || readInputsToSeconds()) - 30); updateDisplay(remaining); });
+    startBtn.addEventListener('click', startCountdown);
+    pauseBtn.addEventListener('click', pauseCountdown);
+    resetBtn.addEventListener('click', resetCountdown);
+
+    countdown = readInputsToSeconds();
+    remaining = countdown;
+    updateDisplay(remaining);
+
+    // Alarm Clock
+    const alarmInput = document.getElementById('alarmTime');
+    const setAlarmBtn = document.getElementById('setAlarmBtn');
+    const clearAlarmBtn = document.getElementById('clearAlarmBtn');
+    const alarmStatus = document.getElementById('alarmStatus');
+    const stopAlarmBtn = document.getElementById('stopAlarmBtn');
+    const alarmRepeat = document.getElementById('alarmRepeat');
+
+    let alarmTime = null;
+    let alarmTimer = null;
+    let audioPlaying = false;
+
+    function setAlarm() {
+      const val = alarmInput.value;
+      if (!val) { alert('Please pick a time for the alarm'); return }
+      alarmTime = val;
+      alarmStatus.textContent = `Set for ${alarmTime} (${alarmRepeat.value})`;
+      scheduleAlarm();
+    }
+
+    function clearAlarm() {
+      if (alarmTimer) { clearTimeout(alarmTimer); alarmTimer = null; }
+      alarmTime = null;
+      alarmStatus.textContent = 'Inactive';
+    }
+
+    function scheduleAlarm() {
+      if (!alarmTime) return;
+      if (alarmTimer) clearTimeout(alarmTimer);
+      const now = new Date();
+      const [hh, mm] = alarmTime.split(':').map(n => parseInt(n, 10));
+      const alarmDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hh, mm, 0, 0);
+      if (alarmDate <= now) alarmDate.setDate(alarmDate.getDate() + 1);
+      const ms = alarmDate - now;
+      alarmTimer = setTimeout(() => {
+        playAlarm();
+        if (alarmRepeat.value === 'daily') scheduleAlarm(); else clearAlarm();
+      }, ms);
+      alarmStatus.textContent = `Set for ${alarmDate.toLocaleString()}`;
+    }
+
+    setAlarmBtn.addEventListener('click', setAlarm);
+    clearAlarmBtn.addEventListener('click', clearAlarm);
+
+    // WebAudio Alarm
+    let audioCtx = null;
+    let alarmOsc = null;
+    let alarmGain = null;
+
+    function ensureAudioCtx() {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+    }
+
+    function playAlarm() {
+      if (audioPlaying) return;
+      ensureAudioCtx();
+      alarmOsc = audioCtx.createOscillator();
+      alarmGain = audioCtx.createGain();
+      alarmOsc.type = 'sine';
+      alarmOsc.frequency.value = 880;
+      alarmGain.gain.value = 0.0001;
+      alarmOsc.connect(alarmGain).connect(audioCtx.destination);
+      alarmOsc.start();
+      alarmGain.gain.exponentialRampToValueAtTime(0.6, audioCtx.currentTime + 0.8);
+      audioPlaying = true;
+      stopAlarmBtn.disabled = false;
+      setTimeout(() => { if (audioPlaying) stopAlarm(); }, 120000);
+    }
+
+    function stopAlarm() {
+      if (!audioPlaying) return;
+      if (alarmGain) alarmGain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.6);
+      if (alarmOsc) {
+        setTimeout(() => { try { alarmOsc.stop(); alarmOsc.disconnect(); } catch (e) { } alarmOsc = null; alarmGain = null; }, 700);
+      }
+      audioPlaying = false;
+      stopAlarmBtn.disabled = true;
+    }
+
+    stopAlarmBtn.addEventListener('click', stopAlarm);
+    document.body.addEventListener('click', () => { if (audioCtx && audioCtx.state === 'suspended') { audioCtx.resume(); } });
+  </script>
+</body>
+</html>
